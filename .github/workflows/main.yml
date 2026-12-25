@@ -1,0 +1,55 @@
+name: Export GUI Source ZIP
+
+on:
+  workflow_dispatch:
+
+jobs:
+  export-source:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repo
+        uses: actions/checkout@v4
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Download Vineflower
+        run: |
+          mkdir -p tools out/src gui-only
+          curl -fsSL -o tools/vineflower.jar \
+            https://github.com/Vineflower/vineflower/releases/latest/download/vineflower.jar
+
+      - name: Decompile JAR
+        run: |
+          java -jar tools/vineflower.jar \
+            jars/xevra-1.0.0+mc1.21.11.jar \
+            out/src
+
+      - name: Copy only GUI, config, visual, and FrameRenderMixin
+        run: |
+          for pkg in com/xevra/gui com/xevra/config com/xevra/visual; do
+            if [ -d "out/src/$pkg" ]; then
+              mkdir -p "gui-only/$pkg"
+              cp -r "out/src/$pkg/." "gui-only/$pkg/"
+            fi
+          done
+          if [ -f "out/src/com/xevra/mixin/FrameRenderMixin.java" ]; then
+            mkdir -p gui-only/com/xevra/mixin
+            cp out/src/com/xevra/mixin/FrameRenderMixin.java gui-only/com/xevra/mixin/
+          fi
+          ls -la gui-only/com/xevra/gui || true
+
+      - name: Create source ZIP
+        run: |
+          (cd gui-only && zip -r ../xevra-gui-source.zip .)
+          ls -lh xevra-gui-source.zip
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: xevra-gui-source
+          path: xevra-gui-source.zip
+          if-no-files-found: error
